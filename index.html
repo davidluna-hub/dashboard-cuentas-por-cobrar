@@ -683,7 +683,7 @@ function renderOverviewExtrasOriginal(){
   const grouped={};
   for(const i of open){
     const key=String(i.customer_id||i.customer?.legal_name||'sin-cliente');
-    const g=grouped[key]||={customer:i.customer?.legal_name||'—',carton:0,foam:0,unknown:0,total:0,overdue:0,count:0,maxLate:0};
+    const g=grouped[key]||={customer_id:i.customer_id,customer:i.customer?.legal_name||'—',carton:0,foam:0,unknown:0,total:0,overdue:0,count:0,maxLate:0};
     const line=businessName(i);
     const bucket=line==='Cartón'?'carton':line==='Foam'?'foam':'unknown';
     g[bucket]+=cents(i.balance);
@@ -699,7 +699,7 @@ function renderOverviewExtrasOriginal(){
     if(g.unknown>0)business.push({label:'Otro',value:g.unknown});
     const breakdown=business.map(x=>'<span><i>'+esc(x.label)+'</i><b>'+fmt(amount(x.value))+'</b></span>').join('');
     const lateText=g.maxLate>0?g.maxLate+' días máximo vencido':'Al corriente';
-    return '<tr><td><b>'+esc(g.customer)+'</b><div class="meta">'+g.count+' facturas abiertas</div></td><td><div class="portfolio-business-list">'+breakdown+'</div></td><td><b>'+fmt(amount(g.total))+'</b></td><td class="'+(g.overdue?'red':'')+'"><b>'+fmt(amount(g.overdue))+'</b><div class="meta">'+lateText+'</div></td></tr>';
+    return '<tr><td><b>'+esc(g.customer)+'</b><div class="meta">'+g.count+' facturas abiertas</div>'+(g.customer_id?'<button class="pill invoice-promise-link" type="button" data-promise-portfolio="'+esc(g.customer_id)+'">Ver facturas y promesas</button>':'')+'</td><td><div class="portfolio-business-list">'+breakdown+'</div></td><td><b>'+fmt(amount(g.total))+'</b></td><td class="'+(g.overdue?'red':'')+'"><b>'+fmt(amount(g.overdue))+'</b><div class="meta">'+lateText+'</div></td></tr>';
   }),['Cliente','Adeudo por negocio','Total pendiente','Vencido / días']);
   $('overviewPromiseTable').innerHTML=table(sortedPromises(active).filter(p=>p.scheduled_date>=today()&&daysBetween(p.scheduled_date,today())<=7).slice(0,6).map(p=>'<tr><td><b>'+date(p.scheduled_date)+'</b></td><td><b>'+esc(customerName(p.customer_id))+'</b><div class="meta">'+(p.invoice?.invoice_number?esc(p.invoice.invoice_number):'Promesa general')+'</div></td><td><b>'+money(p.remaining,p.currency)+'</b></td><td>'+promiseBadge(p)+'</td></tr>'),['Fecha','Cliente / referencia','Pendiente','Estado']);
   const byDue=[...open].sort((x,y)=>String(invoiceDueDate(x)||'9999-12-31').localeCompare(String(invoiceDueDate(y)||'9999-12-31'))||folioCollator.compare(x.invoice_number,y.invoice_number));
@@ -1671,7 +1671,7 @@ function renderInvoicePortfolio(){
  $('invoicePortfolioMetrics').innerHTML='<div>Saldo pendiente · '+cur+'<strong>'+money(a.debt,cur)+'</strong><span>Vencido '+money(a.overdue,cur)+'</span></div><div>Crédito disponible · '+cur+'<strong>'+(a.limit===null?'Sin límite asignado':money(a.available,cur))+'</strong><span>Saldo a favor '+money(a.credit,cur)+'</span></div>';
  const q=$('invNumber').value.trim().toLowerCase(),duplicate=q&&invoices.find(i=>i.customer_id===id&&i.invoice_number.trim().toLowerCase()===q);
  const rows=a.rows.filter(i=>$('invoicePortfolioStatus').value!=='open'||i.balance>0||i.id===lastSavedInvoiceId).sort((x,y)=>x.id===lastSavedInvoiceId?-1:y.id===lastSavedInvoiceId?1:String(invoiceDueDate(x)||'9999').localeCompare(String(invoiceDueDate(y)||'9999')));
- $('invoicePortfolioTable').innerHTML=table(rows.map(i=>'<tr class="'+(i.id===lastSavedInvoiceId?'just-saved':'')+'"><td><b>'+esc(i.invoice_number)+'</b><div class="meta">'+esc(businessName(i))+(i.id===lastSavedInvoiceId?' · Recién registrada':'')+'</div></td><td>'+invoiceDueHTML(i)+'</td><td>'+money(i.total,cur)+'<div class="meta">Pagos '+money(i.paid,cur)+(i.credited?' · NC '+money(i.credited,cur):'')+'</div></td><td><b>'+money(i.balance,cur)+'</b></td></tr>'),['Factura','Vencimiento','Total / aplicaciones','Pendiente']);
+ $('invoicePortfolioTable').innerHTML=table(rows.map(i=>'<tr class="'+(i.id===lastSavedInvoiceId?'just-saved':'')+'"><td><b>'+esc(i.invoice_number)+'</b><div class="meta">'+esc(businessName(i))+(i.id===lastSavedInvoiceId?' · Recién registrada':'')+'</div>'+invoicePromiseAction(i)+'</td><td>'+invoiceDueHTML(i)+'</td><td>'+money(i.total,cur)+'<div class="meta">Pagos '+money(i.paid,cur)+(i.credited?' · NC '+money(i.credited,cur):'')+'</div></td><td><b>'+money(i.balance,cur)+'</b></td></tr>'),['Factura','Vencimiento','Total / aplicaciones','Pendiente']);
  const total=amount(cents($('invTotal').value)),p=invoiceDraftProjection(id,cur,total,$('invApplyCredit').checked,$('invDate').value);
  $('invoicePortfolioProjection').innerHTML=(duplicate?'<div class="notice error">El folio '+esc(duplicate.invoice_number)+' ya existe para este cliente'+(duplicate.status==='cancelada'?' y está cancelado':'')+'. Usa Editar para corregirlo; no se creará otra factura con el mismo número.</div>':'')+'<div class="projection-box"><h3>Saldo al guardar esta factura · '+cur+'</h3>'+projectionLine('Saldo pendiente actual',p.debt,cur)+projectionLine('Total de la nueva factura',total,cur)+projectionLine('Saldo a favor que se aplicará',p.creditApplied,cur)+projectionLine('Nuevo saldo pendiente',p.after,cur,true)+(p.creditAvailable===null?'':projectionLine('Crédito disponible después',p.creditAvailable,cur))+'</div>';
  if(duplicate)$('saveInvoiceBtn').disabled=true;
